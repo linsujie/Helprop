@@ -18,6 +18,7 @@ class particle {
     double A_drift_gc = 1;
 
     double boundary = 100 * Unit::AU;                                     //boundary condition in AU
+    double rin = 0.2 * Unit::AU;                                          //inner reflecting boundary radius
     double dt = 500. * Unit::sec;                                             //time interval per step
     double Dt;
     double Vs;                                                  //solar wind velocity

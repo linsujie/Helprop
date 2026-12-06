@@ -26,6 +26,7 @@ particle::particle(const map<string, docopt::value>& args) :
   A(args.at("--A").asLong()), Z(args.at("--Z").asLong()),
   A_drift_gc(atof(args.at("--A-drift-gc").asString().c_str())),
   A_drift_HCS(atof(args.at("--A-drift-HCS").asString().c_str())),
+  rin(atof(args.at("--rin").asString().c_str()) * AU),
   polarity(args.at("--polarity").asLong()), B0(stod(args.at("--B0").asString()) * nT), indexA(stod(args.at("--indexA").asString())), indexB(stod(args.at("--indexB").asString())), D0(stod(args.at("--D0").asString()) * 1e22 * cm * cm / sec), rigidity0(stod(args.at("--R0").asString()) * GeV / e), rk(3 * GeV / e / rigidity0),
   Bn(B0 * AU * AU / 1.35883),
   r(AU), theta(90*deg + 1e-6), phi(1e-10), hcs(Wind(), args.at("--hcs-table").asString())
@@ -290,9 +291,9 @@ void particle::step(const string& logname, int max_step) {
     write_log();
 
     r += dr;
-    if (r < 0.5 * AU) { // reflect the particle from the near center region to avoid them captured
+    if (r < rin) { // reflect the particle from the near center region to avoid them captured
       nflect++;
-      r = 1 * AU - r;
+      r = 2 * rin - r;
     }
 
     theta += dtheta;

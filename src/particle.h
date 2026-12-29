@@ -11,7 +11,10 @@
 class particle {
     public:
 
-    bool available;
+    bool available = false;
+    enum class RadialCap { Off, First, All };
+    RadialCap radial_cap = RadialCap::Off;
+    bool set_radial_cap(const std::string& mode);
     long seed = 0;
     long fix_seed = false;
     double A_drift_HCS = 1;

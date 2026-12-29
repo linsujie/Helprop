@@ -115,6 +115,14 @@ void particle::coord_trans(double krr, double ktt, double kpp, double krp, doubl
   dwp = mpp * dwp;
 }
 
+bool particle::set_radial_cap(const std::string& mode) {
+  if (mode == "off") radial_cap = RadialCap::Off;
+  else if (mode == "first") radial_cap = RadialCap::First;
+  else if (mode == "all") radial_cap = RadialCap::All;
+  else return false;
+  return true;
+}
+
 void particle::step(const string& logname, int max_step) {
   if (!fix_seed) {
     random_device rd;
@@ -125,7 +133,7 @@ void particle::step(const string& logname, int max_step) {
   double dev = 1.0;
   std::normal_distribution<double> dist(mean, dev);
 
-  available = true;
+  available = false;
   double record_T = 0.;
 
   // theta = 1e-3;
@@ -151,19 +159,19 @@ void particle::step(const string& logname, int max_step) {
   double outward_bound = 2 * rmax;
   bool force_outward = false;
 
-  std::ofstream *logfile = NULL;
+  std::ofstream logfile;
   if (!logname.empty()) {
     ostringstream osname;
     filesystem::path lname(logname);
-    osname << lname.parent_path().c_str() << "/" << "s" << seed << "_" << lname.filename().c_str();
-    logfile = new std::ofstream(osname.str());
+    osname << "s" << seed << "_" << lname.filename().string();
+    logfile.open(lname.parent_path() / osname.str());
   }
 
-  if (logfile)
-     *logfile << "t[month],nflect,force_outward,rmax[AU],r[AU],theta[rad],phi[rad],Ek[GeV],dEk[GeV],Vs[km/s],heav,drift[km/s],Vdr_gc[km/s],Vdt_gc[km/s],Vdp_gc[km/s],Vdr_HCS[km/s],Vdt_HCS[km/s],Vdp_HCS[km/s],d_HCS[AU],Rg[AU],dwr[AU],dwt[rad],dwp[rad],dr[AU],dtheta[rad],dphi[rad]" << endl;
+  if (logfile.is_open())
+     logfile << "t[month],nflect,force_outward,rmax[AU],r[AU],theta[rad],phi[rad],Ek[GeV],dEk[GeV],Vs[km/s],heav,drift[km/s],Vdr_gc[km/s],Vdt_gc[km/s],Vdp_gc[km/s],Vdr_HCS[km/s],Vdt_HCS[km/s],Vdp_HCS[km/s],d_HCS[AU],Rg[AU],dwr[AU],dwt[rad],dwp[rad],dr[AU],dtheta[rad],dphi[rad]" << endl;
   auto write_log = [&]() {
-    if (logfile)
-      *logfile << Dt/day/30.
+    if (logfile.is_open())
+      logfile << Dt/day/30.
         << "," << nflect << "," << force_outward << "," << rmax/AU
         << "," << r/AU << "," << theta << "," << phi << "," << Ek/GeV << "," << dEk/GeV
         << "," << Vs / (km/sec)
@@ -177,7 +185,8 @@ void particle::step(const string& logname, int max_step) {
   };
 
   while (r<boundary) {//theta<pi/2
-    if (max_step > 0 && iter++ > max_step) break;
+    if (max_step > 0 && iter >= max_step) break;
+    ++iter;
 
     if (r > rmax) rmax = r;
     if (r > outward_bound) force_outward = false;
@@ -269,6 +278,12 @@ void particle::step(const string& logname, int max_step) {
             ) * dt
             + dwr;
 
+    // Limit the outward proposal before using its endpoint in the energy update.
+    // Keep the local diffusion timestep and inward proposals unchanged.
+    if ((radial_cap == RadialCap::All || (radial_cap == RadialCap::First && iter == 1))
+        && dr > c_speed * dt)
+      dr = c_speed * dt;
+
     dtheta = - (Vdt
                 - 1 / r / sin(theta) * dstktt_dt
                 ) / r * dt
@@ -331,8 +346,8 @@ void particle::step(const string& logname, int max_step) {
   M_p = sqrt(p2);
   rigidity = M_p / (Z * e);
 
-  if (logfile) { // Write the final state
-    write_log();
-    logfile->close();
-  }
+  // Compression can give a valid exit below the launch energy.
+  available = std::isfinite(r) && r >= boundary && std::isfinite(Ek) && Ek > 0;
+
+  write_log(); // Final state
 }
